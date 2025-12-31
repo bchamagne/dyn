@@ -3,14 +3,14 @@ defmodule Dyn.Ring do
 
   def data_dir, do: Application.fetch_env(:dyn, :data_dir)
   def all_nodes, do: Application.fetch_env!(:dyn, :nodes)
-
+  def vnodes, do: Application.fetch_env!(:dyn, :vnodes)
   def n, do: Application.fetch_env!(:dyn, :n)
 
   def start_link([]) do
     Agent.start_link(
       fn ->
         %{
-          size: Application.fetch_env!(:dyn, :vnodes),
+          size: vnodes(),
           vnodes: vnodes_association()
         }
       end,
@@ -19,41 +19,11 @@ defmodule Dyn.Ring do
   end
 
   def put_local(vnode_idx, key, value) do
-    vnode_pid =
-      case Registry.lookup(Dyn.Ring.VnodeRegistry, vnode_idx) do
-        [] ->
-          {:ok, pid} =
-            DynamicSupervisor.start_child(
-              Dyn.Ring.VnodeSupervisor,
-              {Dyn.Ring.Vnode, name: Dyn.Ring.Vnode.via(vnode_idx)}
-            )
-
-          pid
-
-        [{pid, _}] ->
-          pid
-      end
-
-    Dyn.Ring.Vnode.put(vnode_pid, key, value)
+    Dyn.Ring.Vnode.put(vnode_idx, key, value)
   end
 
   def get_local(vnode_idx, key) do
-    vnode_pid =
-      case Registry.lookup(Dyn.Ring.VnodeRegistry, vnode_idx) do
-        [] ->
-          {:ok, pid} =
-            DynamicSupervisor.start_child(
-              Dyn.Ring.VnodeSupervisor,
-              {Dyn.Ring.Vnode, name: Dyn.Ring.Vnode.via(vnode_idx)}
-            )
-
-          pid
-
-        [{pid, _}] ->
-          pid
-      end
-
-    Dyn.Ring.Vnode.get(vnode_pid, key)
+    Dyn.Ring.Vnode.get(vnode_idx, key)
   end
 
   @doc """
@@ -73,6 +43,18 @@ defmodule Dyn.Ring do
         acc
       )
     end
+  end
+
+  @doc """
+  Bound to current and given node
+  """
+  def get_vnodes_bound_to_node(node) do
+    0..(vnodes() - 1)
+    |> Enum.filter(fn vnode_idx ->
+      # TODO: cache preflists
+      nodes = get_vnode_preflist(vnode_idx)
+      node in nodes && Node.self() in nodes
+    end)
   end
 
   defp vnodes_association() do
