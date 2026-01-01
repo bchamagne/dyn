@@ -1,6 +1,4 @@
 defmodule Dyn.Application do
-  # See https://hexdocs.pm/elixir/Application.html
-  # for more information on OTP Applications
   @moduledoc false
 
   use Application
@@ -10,12 +8,19 @@ defmodule Dyn.Application do
     children = [
       {DynamicSupervisor, name: Dyn.Ring.VnodeSupervisor, strategy: :one_for_one},
       {Registry, keys: :unique, name: Dyn.Ring.VnodeRegistry},
-      Dyn.Ring
+      Dyn.Ring,
+      Dyn.Ring.Gossip
     ]
 
-    # See https://hexdocs.pm/elixir/Supervisor.html
-    # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Dyn.Supervisor]
-    Supervisor.start_link(children, opts)
+
+    case Supervisor.start_link(children, opts) do
+      {:ok, pid} ->
+        # attempt to connect to each nodes
+        other_nodes = Application.fetch_env!(:dyn, :nodes) -- [Node.self()]
+        Enum.each(other_nodes, &Task.start(Node, :connect, [&1]))
+
+        {:ok, pid}
+    end
   end
 end
