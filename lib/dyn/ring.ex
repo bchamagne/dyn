@@ -1,16 +1,23 @@
 defmodule Dyn.Ring do
   use Agent
 
-  def data_dir, do: Application.fetch_env(:dyn, :data_dir)
-  def all_nodes, do: Application.fetch_env!(:dyn, :nodes)
-  def vnodes, do: Application.fetch_env!(:dyn, :vnodes)
-  def n, do: Application.fetch_env!(:dyn, :n)
+  def config(key),
+    do:
+      Map.get(
+        %{
+          data_dir: Application.fetch_env(:dyn, :data_dir),
+          nodes: Application.fetch_env!(:dyn, :nodes),
+          vnodes: Application.fetch_env!(:dyn, :vnodes),
+          n: Application.fetch_env!(:dyn, :n)
+        },
+        key
+      )
 
   def start_link([]) do
     Agent.start_link(
       fn ->
         %{
-          size: vnodes(),
+          size: config(:vnodes),
           vnodes: vnodes_association()
         }
       end,
@@ -35,11 +42,11 @@ defmodule Dyn.Ring do
     node = Agent.get(__MODULE__, &Map.get(&1.vnodes, vnode_idx))
     acc = MapSet.put(acc, node)
 
-    if MapSet.size(acc) >= n() do
+    if MapSet.size(acc) >= config(:n) || MapSet.size(acc) >= length(config(:nodes)) do
       MapSet.to_list(acc)
     else
       get_vnode_preflist(
-        rem(vnode_idx + 1, Application.get_env(:dyn, :vnodes)),
+        rem(vnode_idx + 1, config(:vnodes)),
         acc
       )
     end
@@ -49,16 +56,16 @@ defmodule Dyn.Ring do
   Bound to current and given node
   """
   def get_vnodes_bound_to_node(node) do
-    0..(vnodes() - 1)
+    0..(config(:vnodes) - 1)
     |> Enum.filter(fn vnode_idx ->
-      # TODO: cache preflists
+      # TODO: cache preflists in the ring state
       nodes = get_vnode_preflist(vnode_idx)
       node in nodes && Node.self() in nodes
     end)
   end
 
   defp vnodes_association() do
-    nodes = all_nodes()
+    nodes = config(:nodes)
     node_count = length(nodes)
 
     0..(Application.fetch_env!(:dyn, :vnodes) - 1)

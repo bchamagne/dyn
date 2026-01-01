@@ -1,9 +1,7 @@
 defmodule Dyn.Ring.Helper do
-  @vnodes Application.compile_env!(:dyn, :vnodes)
-
-  @spec key_to_vnode_idx(binary()) :: integer()
-  def key_to_vnode_idx(key) when is_binary(key) do
-    rem(:erlang.phash2(key), @vnodes)
+  @spec key_to_vnode_idx(binary(), integer()) :: integer()
+  def key_to_vnode_idx(key, divisor) when is_binary(key) do
+    rem(:erlang.phash2(key), divisor)
   end
 
   @spec sequence(integer(), integer(), integer()) :: list(integer())

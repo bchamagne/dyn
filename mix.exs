@@ -23,6 +23,7 @@ defmodule Dyn.MixProject do
   defp deps do
     [
       {:jumper, "~> 1.0"},
+      {:ex_unit_clustered_case, "~> 0.5"},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
